@@ -1,0 +1,183 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Admin tunggal berdasarkan UID akun (ganti '[ISI NANTI]' dengan UID Firebase Anda).
+    // Akun terverifikasi fincentrichie123@gmail.com juga diizinkan sebagai bootstrap admin hingga UID diisi.
+    function adminUid() {
+      return '[ISI NANTI]';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && (
+          request.auth.uid == adminUid()
+          || ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == 'fincentrichie123@gmail.com')
+        );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'namaPanggilan',
+          'bintang',
+          'komentar',
+          'waktuKirim',
+          'authorUid'
+        ])
+        && data.keys().hasOnly([
+          'namaPanggilan',
+          'tipeHpDibeli',
+          'bintang',
+          'komentar',
+          'waktuKirim',
+          'authorUid'
+        ])
+        && data.namaPanggilan is string
+        && data.namaPanggilan.size() >= 1
+        && data.namaPanggilan.size() <= 50
+        && (!('tipeHpDibeli' in data) || (data.tipeHpDibeli is string && data.tipeHpDibeli.size() <= 60))
+        && data.bintang is int
+        && data.bintang >= 1
+        && data.bintang <= 5
+        && data.komentar is string
+        && data.komentar.size() >= 1
+        && data.komentar.size() <= 500
+        && data.waktuKirim is timestamp
+        && data.waktuKirim == request.time
+        && data.authorUid is string
+        && data.authorUid.size() >= 1
+        && data.authorUid.size() <= 128
+        && data.authorUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authorUid == request.auth.uid;
+    }
+
+    function isValidCatalogCase(data) {
+      return data.keys().hasAll([
+          'namaDesain',
+          'kategori',
+          'daftarTipeHp',
+          'bahan',
+          'harga',
+          'status',
+          'deskripsiSingkat',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'namaDesain',
+          'kategori',
+          'daftarTipeHp',
+          'bahan',
+          'harga',
+          'status',
+          'deskripsiSingkat',
+          'imageUrl',
+          'imageAlt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.namaDesain is string
+        && data.namaDesain.size() >= 1
+        && data.namaDesain.size() <= 80
+        && data.kategori is string
+        && data.kategori in ['iPhone', 'Samsung', 'Android Lain', 'Custom Desain']
+        && data.daftarTipeHp is list
+        && data.daftarTipeHp.size() >= 1
+        && data.daftarTipeHp.size() <= 30
+        && data.daftarTipeHp[0] is string
+        && data.daftarTipeHp[0].size() >= 1
+        && data.daftarTipeHp[0].size() <= 60
+        && data.bahan is string
+        && data.bahan in ['Softcase', 'Hardcase', 'MagSafe']
+        && data.harga is number
+        && data.harga >= 1000
+        && data.harga <= 10000000
+        && data.status is string
+        && data.status in ['Ready Stock', 'Pre-Order']
+        && data.deskripsiSingkat is string
+        && data.deskripsiSingkat.size() >= 1
+        && data.deskripsiSingkat.size() <= 300
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('imageAlt' in data) || (data.imageAlt is string && data.imageAlt.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: reviews ---
+    // Pengunjung: Baca (max 10) | Sudah login: Baca, tulis, hapus miliknya | Admin: Baca semua (max 200), hapus siapa pun
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if request.query.limit <= 10 || (isAdmin() && request.query.limit <= 200);
+
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidReview(incoming());
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(reviewId)
+        && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: catalogCases ---
+    // Pengunjung & Sudah login: Baca | Admin: Baca, tambah, ubah, hapus
+    match /catalogCases/{caseId} {
+      allow get: if isValidId(caseId);
+      allow list: if request.query.limit <= 50;
+
+      allow create: if isAdmin()
+        && isValidId(caseId)
+        && isValidCatalogCase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(caseId)
+        && isValidCatalogCase(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaDesain',
+          'kategori',
+          'daftarTipeHp',
+          'bahan',
+          'harga',
+          'status',
+          'deskripsiSingkat',
+          'imageUrl',
+          'imageAlt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(caseId);
+    }
+  }
+}

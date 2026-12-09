@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "Review": {
+      "title": "Review",
+      "description": "Ulasan pembeli untuk casing HP CASH ING KU tanpa data PII (tanpa nomor HP, email, atau alamat).",
+      "type": "object",
+      "properties": {
+        "namaPanggilan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Nama panggilan penulis ulasan"
+        },
+        "tipeHpDibeli": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Tipe HP yang dibeli (opsional)"
+        },
+        "bintang": {
+          "type": "integer",
+          "description": "Rating bintang dari 1 sampai 5"
+        },
+        "komentar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Komentar ulasan pembeli"
+        },
+        "waktuKirim": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu kirim ulasan dari server timestamp"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID akun penulis ulasan"
+        }
+      },
+      "required": [
+        "namaPanggilan",
+        "bintang",
+        "komentar",
+        "waktuKirim",
+        "authorUid"
+      ]
+    },
+    "CatalogCase": {
+      "title": "CatalogCase",
+      "description": "Item katalog casing HP CASH ING KU yang dikelola oleh admin.",
+      "type": "object",
+      "properties": {
+        "namaDesain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nama desain casing HP"
+        },
+        "kategori": {
+          "type": "string",
+          "enum": ["iPhone", "Samsung", "Android Lain", "Custom Desain"],
+          "description": "Kategori merek/tipe perangkat"
+        },
+        "daftarTipeHp": {
+          "type": "array",
+          "description": "Daftar tipe HP tersedia (maksimal 30 tipe)"
+        },
+        "bahan": {
+          "type": "string",
+          "enum": ["Softcase", "Hardcase", "MagSafe"],
+          "description": "Material utama casing"
+        },
+        "harga": {
+          "type": "number",
+          "description": "Harga produk dalam Rupiah"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Ready Stock", "Pre-Order"],
+          "description": "Status ketersediaan stok"
+        },
+        "deskripsiSingkat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Deskripsi singkat produk"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL gambar casing opsional"
+        },
+        "imageAlt": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Teks alternatif gambar opsional"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat dari server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu terakhir diperbarui dari server timestamp"
+        }
+      },
+      "required": [
+        "namaDesain",
+        "kategori",
+        "daftarTipeHp",
+        "bahan",
+        "harga",
+        "status",
+        "deskripsiSingkat",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Koleksi ulasan pembeli (baca publik maksimal 10 terbaru per query, tulis oleh akun login, hapus oleh penulis atau admin)."
+    },
+    "/catalogCases/{caseId}": {
+      "schema": { "$ref": "#/entities/CatalogCase" },
+      "description": "Koleksi katalog casing HP (baca publik, tambah/ubah/hapus hanya oleh admin UID tunggal)."
+    }
+  }
+}
